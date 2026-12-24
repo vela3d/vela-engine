@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" fill="none">
+  <!-- Vela logo: clean 4-part monochrome sailboat (3 billowing sails + sleek hull).
+       Each edge is a single smooth cubic Bezier curve; painter's order (back -> middle -> front)
+       keeps sail transitions seamless. -->
+  <path id="sail-back" fill="#969696" d="M 132 152 C 150 116 160 84 158 50 C 188 82 192 118 179 152 Z"/>
+  <path id="sail-middle" fill="#CCCCCC" d="M 88 152 C 106 108 114 68 110 24 C 146 60 154 106 141 152 Z"/>
+  <path id="sail-front" fill="#FFFFFF" d="M 16 152 C 42 108 52 62 50 8 C 94 46 108 98 96 152 Z"/>
+  <path id="hull" fill="#FFFFFF" d="M 6 166 L 194 166 C 178 184 154 194 112 194 L 42 194 C 22 194 12 182 6 166 Z"/>
+</svg>

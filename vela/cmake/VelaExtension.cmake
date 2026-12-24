@@ -168,6 +168,17 @@ if(TARGET lovr)
     set_target_properties(lovr PROPERTIES OUTPUT_NAME "vela-engine")
   endif()
 
+  # Windows: swap upstream's etc/lovr.rc (LÖVR icon) for Vela's icon + version resource
+  if(WIN32 AND VELA_ENGINE_BRANDING)
+    set(VELA_ICON_FILE "${VELA_ROOT}/assets/icon/vela.ico")
+    string(REPLACE "." "," VELA_RC_VERSION "${VELA_VERSION_BASE},0")
+    configure_file("${VELA_ROOT}/assets/icon/vela.rc.in" "${PROJECT_BINARY_DIR}/vela/vela.rc" @ONLY)
+    get_target_property(_vela_sources lovr SOURCES)
+    list(TRANSFORM _vela_sources REPLACE "^etc/lovr\\.rc$" "${PROJECT_BINARY_DIR}/vela/vela.rc")
+    set_property(TARGET lovr PROPERTY SOURCES ${_vela_sources})
+    set_property(SOURCE "${PROJECT_BINARY_DIR}/vela/vela.rc" APPEND PROPERTY OBJECT_DEPENDS "${VELA_ICON_FILE}")
+  endif()
+
   # LÖVR fuses LOVR_PROJECT into the executable in a POST_BUILD step, which only runs when the
   # executable relinks. Make the link depend on the runtime files so editing Luau refreshes it.
   if(LOVR_PROJECT AND IS_DIRECTORY "${LOVR_PROJECT}")

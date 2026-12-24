@@ -1,0 +1,34 @@
+#include <winver.h>
+
+// Replaces upstream etc/lovr.rc for Vela builds (swapped in by vela/cmake/VelaExtension.cmake).
+// GLFW loads the "GLFW_ICON" resource for the window and taskbar icon.
+GLFW_ICON ICON "@VELA_ICON_FILE@"
+
+VS_VERSION_INFO VERSIONINFO
+ FILEVERSION @VELA_RC_VERSION@
+ PRODUCTVERSION @VELA_RC_VERSION@
+ FILEFLAGSMASK 0x3fL
+ FILEFLAGS 0x0L
+ FILEOS VOS_NT_WINDOWS32
+ FILETYPE VFT_APP
+ FILESUBTYPE VFT2_UNKNOWN
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904B0"
+    BEGIN
+      VALUE "CompanyName",      "Vela"
+      VALUE "FileDescription",  "Vela Engine"
+      VALUE "FileVersion",      "@VELA_VERSION@"
+      VALUE "InternalName",     "vela-engine"
+      VALUE "OriginalFilename", "vela-engine.exe"
+      VALUE "ProductName",      "Vela Engine"
+      VALUE "ProductVersion",   "@VELA_VERSION@"
+      VALUE "LegalCopyright",   "Based on LOVR (MIT License)"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x0409, 1200
+  END
+END
