@@ -1,0 +1,13 @@
+{
+  "engineVersion": "@VELA_VERSION@",
+  "versionBase": "@VELA_VERSION_BASE@",
+  "channel": "@VELA_CHANNEL@",
+  "apiVersion": @VELA_API_VERSION@,
+  "protocolVersion": @VELA_PROTOCOL_VERSION@,
+  "capabilities": [@VELA_CAPABILITIES_JSON@],
+  "gitCommit": "@VELA_GIT_SHA@",
+  "lovrVersion": "@VELA_LOVR_VERSION@",
+  "lovrCommit": "@VELA_LOVR_COMMIT@",
+  "platform": "@VELA_PLATFORM@",
+  "buildDate": "@_vela_date@"
+}

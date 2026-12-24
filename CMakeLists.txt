@@ -950,3 +950,6 @@ elseif(UNIX)
     move_resource("lovr.png")
   endif()
 endif()
+
+# Vela Engine extension seam (the only Vela edit to this file) - see vela/docs/UPSTREAM_SEAMS.md
+include("${CMAKE_CURRENT_SOURCE_DIR}/vela/cmake/VelaExtension.cmake" OPTIONAL)

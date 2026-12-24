@@ -1,0 +1,62 @@
+{
+  "version": 6,
+  "cmakeMinimumRequired": { "major": 3, "minor": 25, "patch": 0 },
+  "configurePresets": [
+    {
+      "name": "vela-base",
+      "hidden": true,
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "cacheVariables": {
+        "LOVR_USE_LUAU": "ON",
+        "LOVR_USE_LUAJIT": "OFF",
+        "LOVR_USE_VULKAN": "ON",
+        "LOVR_USE_GLFW": "ON",
+        "LOVR_USE_GLSLANG": "ON",
+        "LOVR_ENABLE_HEADSET": "OFF",
+        "LOVR_USE_STEAM_AUDIO": "OFF",
+        "LOVR_PROJECT": "${sourceDir}/vela/runtime",
+        "LOVR_PLUGINS": "${sourceDir}/plugins/lua-enet;${sourceDir}/plugins/lovr-http;${sourceDir}/vela/plugins/vela_core",
+        "CMAKE_MODULE_PATH": "${sourceDir}/vela/cmake/modules",
+        "VELA_ENGINE": "ON",
+        "VELA_ENGINE_BRANDING": "ON",
+        "VELA_CHANNEL": "nightly"
+      }
+    },
+    {
+      "name": "windows-base",
+      "hidden": true,
+      "inherits": "vela-base",
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" },
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "cl",
+        "CMAKE_CXX_COMPILER": "cl",
+        "CMAKE_POLICY_DEFAULT_CMP0141": "NEW",
+        "CMAKE_MSVC_DEBUG_INFORMATION_FORMAT": "Embedded"
+      }
+    },
+    {
+      "name": "windows-debug",
+      "displayName": "Windows x64 Debug (nightly)",
+      "inherits": "windows-base",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug", "VELA_CHANNEL": "nightly" }
+    },
+    {
+      "name": "windows-release",
+      "displayName": "Windows x64 Release (nightly)",
+      "inherits": "windows-base",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "VELA_CHANNEL": "nightly" }
+    },
+    {
+      "name": "windows-stable",
+      "displayName": "Windows x64 Release (stable)",
+      "inherits": "windows-base",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "VELA_CHANNEL": "stable" }
+    }
+  ],
+  "buildPresets": [
+    { "name": "windows-debug", "configurePreset": "windows-debug" },
+    { "name": "windows-release", "configurePreset": "windows-release" },
+    { "name": "windows-stable", "configurePreset": "windows-stable" }
+  ]
+}

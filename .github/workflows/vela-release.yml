@@ -1,0 +1,205 @@
+name: Vela Release
+
+# One manual "Run workflow" button on GitHub handles both channels:
+#   - channel = nightly : builds X.Y.Z-nightly.YYYYMMDD.N (auto-incrementing per day),
+#                         runs --selftest, and updates the rolling "nightly-latest" pre-release
+#                         using vela/releases/nightly.md.
+#   - channel = stable  : builds plain X.Y.Z (from vela/VERSION or optional input), runs --selftest,
+#                         uses vela/releases/stable.md (falling back to nightly.md if empty), updates
+#                         vela/CHANGELOG.md, fast-forwards stable, creates tag vela-vX.Y.Z, publishes
+#                         the GitHub Release, and bumps nightly's vela/VERSION to the next patch.
+
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: Release channel
+        type: choice
+        required: true
+        default: nightly
+        options:
+          - nightly
+          - stable
+      version:
+        description: Stable version override (X.Y.Z). Leave blank to use vela/VERSION (ignored for nightly).
+        type: string
+        required: false
+        default: ''
+      force:
+        description: Nightly only - rebuild even if no new commits landed since the last nightly
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: vela-release-${{ github.event.inputs.channel }}
+  cancel-in-progress: false
+
+jobs:
+  nightly:
+    if: github.event.inputs.channel == 'nightly'
+    runs-on: windows-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: nightly
+          fetch-depth: 0
+          submodules: recursive
+
+      - name: Check for new commits
+        id: check
+        shell: pwsh
+        run: |
+          git fetch origin "+refs/heads/lovr-upstream:refs/heads/lovr-upstream" 2>$null
+          if ((git branch --show-current) -ne 'nightly') { git checkout -B nightly HEAD }
+          $head = git rev-parse HEAD
+          $previous = git rev-parse -q --verify "refs/tags/nightly-latest^{commit}" 2>$null
+          $global:LASTEXITCODE = 0
+          $force = '${{ github.event.inputs.force }}' -eq 'true'
+          if ($previous -eq $head -and -not $force) {
+            Write-Host "nightly-latest already points at $head, skipping (pass force=true to rebuild)."
+            "skip=true" >> $env:GITHUB_OUTPUT
+          } else {
+            "skip=false" >> $env:GITHUB_OUTPUT
+          }
+
+      - uses: ilammy/msvc-dev-cmd@v1
+        if: steps.check.outputs.skip != 'true'
+
+      - name: Install Ninja
+        if: steps.check.outputs.skip != 'true'
+        shell: pwsh
+        run: choco install ninja -y --no-progress
+
+      - name: Determine nightly build number
+        id: ver
+        if: steps.check.outputs.skip != 'true'
+        shell: pwsh
+        run: |
+          $date = (Get-Date).ToUniversalTime().ToString('yyyyMMdd')
+          $base = (Get-Content vela/VERSION -Raw).Trim()
+          $num = 1
+          $existing = gh release view nightly-latest --json name --jq '.name' 2>$null
+          $global:LASTEXITCODE = 0
+          if ($existing -and $existing -match [regex]::Escape("$base-nightly.$date.") + '(\d+)') {
+            $num = [int]$Matches[1] + 1
+          }
+          Write-Host "Nightly version: $base-nightly.$date.$num"
+          "date=$date" >> $env:GITHUB_OUTPUT
+          "number=$num" >> $env:GITHUB_OUTPUT
+
+      - name: Build
+        if: steps.check.outputs.skip != 'true'
+        shell: pwsh
+        run: |
+          cmake --preset windows-release -DVELA_BUILD_DATE=${{ steps.ver.outputs.date }} -DVELA_BUILD_NUMBER=${{ steps.ver.outputs.number }}
+          cmake --build --preset windows-release
+
+      - name: Self-test
+        if: steps.check.outputs.skip != 'true'
+        shell: pwsh
+        run: |
+          $p = Start-Process build\windows-release\vela-engine.exe -ArgumentList '--selftest' -Wait -PassThru -NoNewWindow -RedirectStandardOutput selftest.txt
+          Get-Content selftest.txt
+          if ($p.ExitCode -ne 0) { exit $p.ExitCode }
+
+      - name: Package and publish
+        if: steps.check.outputs.skip != 'true'
+        shell: pwsh
+        run: |
+          $pkg = .\vela\tools\package.ps1 -BuildDir build\windows-release -OutDir vela\dist
+          .\vela\tools\release.ps1 -NightlyNotes -Label $pkg.Version -OutFile nightly-notes.md
+          git tag -f nightly-latest HEAD
+          git push -f origin refs/tags/nightly-latest
+          gh release delete nightly-latest --yes 2>$null
+          $global:LASTEXITCODE = 0
+          gh release create nightly-latest --prerelease --title "Vela Engine Nightly ($($pkg.Version))" --notes-file nightly-notes.md --verify-tag "$($pkg.Zip)" "$($pkg.Zip).sha256" vela\dist\vela.build.json
+
+  stable:
+    if: github.event.inputs.channel == 'stable'
+    runs-on: windows-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: nightly
+          fetch-depth: 0
+          submodules: recursive
+
+      - name: Prepare git branches and version
+        id: ver
+        shell: pwsh
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin "+refs/heads/lovr-upstream:refs/heads/lovr-upstream" 2>$null
+          git fetch origin "+refs/heads/stable:refs/heads/stable" 2>$null
+          $global:LASTEXITCODE = 0
+          if ((git branch --show-current) -ne 'nightly') { git checkout -B nightly HEAD }
+          if (-not (git rev-parse -q --verify refs/heads/stable 2>$null)) {
+            $global:LASTEXITCODE = 0
+            git branch stable HEAD
+          }
+
+          $version = '${{ github.event.inputs.version }}'.Trim()
+          if (-not $version) { $version = (Get-Content vela/VERSION -Raw).Trim() }
+          if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "Version must be plain X.Y.Z, got '$version'" }
+
+          $tag = "vela-v$version"
+          if (git rev-parse -q --verify "refs/tags/$tag" 2>$null) { throw "Tag $tag already exists." }
+          $global:LASTEXITCODE = 0
+
+          # Write the target version before building so vela-engine.exe & vela.build.json carry the exact version
+          [System.IO.File]::WriteAllText("$PWD\vela\VERSION", "$version`n", (New-Object System.Text.UTF8Encoding $false))
+
+          Write-Host "Releasing stable $version (tag $tag)"
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+
+      - uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Install Ninja
+        shell: pwsh
+        run: choco install ninja -y --no-progress
+
+      - name: Build
+        shell: pwsh
+        run: |
+          cmake --preset windows-stable
+          cmake --build --preset windows-stable
+
+      - name: Self-test
+        shell: pwsh
+        run: |
+          $p = Start-Process build\windows-stable\vela-engine.exe -ArgumentList '--selftest' -Wait -PassThru -NoNewWindow -RedirectStandardOutput selftest.txt
+          Get-Content selftest.txt
+          if ($p.ExitCode -ne 0) { exit $p.ExitCode }
+
+      - name: Package, tag, publish, and bump nightly
+        shell: pwsh
+        run: |
+          $version = '${{ steps.ver.outputs.version }}'
+          $tag = '${{ steps.ver.outputs.tag }}'
+          $pkg = .\vela\tools\package.ps1 -BuildDir build\windows-stable -OutDir vela\dist
+          if ($pkg.Version -ne $version) { throw "Built version $($pkg.Version) does not match $version" }
+
+          # Restore vela/VERSION before running release.ps1 -Draft/-Finalize cleanly
+          git checkout -- vela/VERSION
+          .\vela\tools\release.ps1 -Version $version -Draft -Force
+          .\vela\tools\release.ps1 -Version $version -Finalize -SkipSelftest
+
+          # Reset stable.md and nightly.md for the next development cycle
+          $stableTemplate = "<!-- Release notes for the next Stable release. Edit freely before running Vela Release with channel=stable. -->`n"
+          $nightlyTemplate = "<!-- Release notes for the next Nightly build. Edit freely before running Vela Release with channel=nightly. -->`n"
+          [System.IO.File]::WriteAllText("$PWD\vela\releases\stable.md", $stableTemplate, (New-Object System.Text.UTF8Encoding $false))
+          [System.IO.File]::WriteAllText("$PWD\vela\releases\nightly.md", $nightlyTemplate, (New-Object System.Text.UTF8Encoding $false))
+          git add vela/releases/stable.md vela/releases/nightly.md
+          git commit --amend --no-edit
+
+          git push origin nightly stable $tag
+          gh release create $tag --title "Vela Engine v$version" --notes-file "vela/releases/v$version.md" --verify-tag "$($pkg.Zip)" "$($pkg.Zip).sha256" vela\dist\vela.build.json

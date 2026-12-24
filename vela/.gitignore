@@ -1,0 +1,7 @@
+# Vela-owned ignores (the root .gitignore is upstream LÖVR's and stays untouched)
+
+# The root .gitignore ignores "build*", which would also hide this script
+!/tools/build.ps1
+
+# Local release/packaging output
+/dist/
